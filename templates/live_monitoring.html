@@ -1,4 +1,3 @@
-
 {% extends "base.html" %}
 {% block title %}Live Monitoring | Classroom Voice Analytics{% endblock %}
 {% block header %}Live Monitoring{% endblock %}
@@ -71,7 +70,7 @@ const mode = ["Tamil", "English", "Tanglish"].includes(rawMode)
     ? rawMode : "Tanglish";
 
 const DEFAULT_NOTE =
-    "Note: Tamil and English word classification in Tanglish mode is approximate.";
+    "Note: Tamil and English word classification in Tanglish mode may not be perfectly accurate.";
 
 const MODE_UI = {
     Tamil: {
@@ -135,6 +134,11 @@ $("transcriptHeading").textContent = ui.transcript;
 $("transcriptBox").textContent = ui.placeholder;
 $("status").textContent = ui.ready;
 $("wordStats").textContent = `${ui.words}: 0`;
+
+if (mode === "Tanglish") {
+    $("tanglishNote").textContent = DEFAULT_NOTE;
+    $("tanglishNote").classList.remove("hidden");
+}
 
 let stream = null;
 let mediaRecorder = null;
@@ -460,6 +464,9 @@ async function stopLive() {
             if (session.disclaimer) {
                 $("tanglishNote").textContent = session.disclaimer;
                 $("tanglishNote").classList.remove("hidden");
+            } else if (mode === "Tanglish") {
+                $("tanglishNote").textContent = DEFAULT_NOTE;
+                $("tanglishNote").classList.remove("hidden");
             } else {
                 $("tanglishNote").classList.add("hidden");
             }
@@ -504,7 +511,12 @@ async function resetLive() {
     $("stopBtn").disabled = true;
 
     $("goDashBtn").classList.add("hidden");
-    $("tanglishNote").classList.add("hidden");
+    if (mode === "Tanglish") {
+        $("tanglishNote").textContent = DEFAULT_NOTE;
+        $("tanglishNote").classList.remove("hidden");
+    } else {
+        $("tanglishNote").classList.add("hidden");
+    }
 
     $("status").textContent = ui.resetStatus;
 }
