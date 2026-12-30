@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Classroom Voice Analytics{% endblock %}</title>
+
+    <style>
+        /* =================================
+           LIGHT MODE
+        ================================= */
+        :root {
+            color-scheme: light;
+            --background: #D5C4AE;
+            --primary: #6B4A2E;
+            --dark: #3A2418;
+            --surface: #FFFFFF;
+            --secondary: #4A4A46;
+            --border: #B9A58E;
+            --text: #342822;
+            --muted: #62574F;
+            --sidebar-bg: #3A2418;
+            --sidebar-text: #F5EBDD;
+            --sidebar-muted: #D9C4AE;
+            --sidebar-hover: #6B4A2E;
+        }
+
+        /* =================================
+           DARK MODE
+        ================================= */
+        [data-theme="dark"] {
+            color-scheme: dark;
+            --background: #252A34;
+            --primary: #C49A6C;
+            --dark: #303846;
+            --surface: #3B4656;
+            --secondary: #D0D5DD;
+            --border: #596575;
+            --text: #F5F5F5;
+            --muted: #D0D5DD;
+            --sidebar-bg: #303846;
+            --sidebar-text: #FFFFFF;
+            --sidebar-muted: #D0D5DD;
+            --sidebar-hover: #4A5668;
+        }
+
+        /* =================================
+           GLOBAL
+        ================================= */
+        *, *::before, *::after {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: var(--background);
+            color: var(--text);
+            min-height: 100vh;
+            transition: background 0.3s, color 0.3s;
+        }
+
+        a { text-decoration: none; color: inherit; }
+        button { font-family: inherit; cursor: pointer; }
+
+        /* =================================
+           LAYOUT & SIDEBAR
+        ================================= */
+        .app-container { display: flex; min-height: 100vh; }
+
+        .sidebar {
+            width: 255px;
+            background: var(--sidebar-bg);
+            color: var(--sidebar-text);
+            padding: 25px 15px;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+            transition: background 0.3s, left 0.25s;
+        }
+
+        .logo {
+            font-size: 20px;
+            font-weight: bold;
+            padding: 10px;
+            margin-bottom: 30px;
+            line-height: 1.5;
+            color: #FFFFFF;
+            letter-spacing: 0.5px;
+        }
+
+        .logo span {
+            display: block;
+            font-size: 12px;
+            font-weight: normal;
+            color: var(--sidebar-muted);
+            margin-top: 5px;
+        }
+
+        .nav-heading {
+            font-size: 11px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 1.3px;
+            padding: 12px 10px;
+            color: var(--sidebar-muted);
+        }
+
+        .nav-links { display: flex; flex-direction: column; gap: 7px; }
+
+        .nav-links a {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 13px 12px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--sidebar-text);
+            transition: background 0.2s, color 0.2s;
+        }
+
+        .nav-links a:hover { background: var(--sidebar-hover); color: #FFFFFF; }
+        .nav-links a.active { background: var(--primary); color: #252A34; font-weight: bold; }
+        .nav-icon { font-size: 18px; width: 22px; text-align: center; flex-shrink: 0; }
+        .sidebar-bottom { margin-top: auto; padding-top: 25px; }
+
+        /* =================================
+           MAIN CONTENT
+        ================================= */
+        .main-area { flex: 1; min-width: 0; }
+
+        .topbar {
+            min-height: 75px;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 30px;
+            gap: 15px;
+        }
+
+        .topbar h2 { font-size: 19px; color: var(--text); }
+        .topbar-actions { display: flex; align-items: center; gap: 12px; }
+
+        .theme-button, .menu-button {
+            border: 1px solid var(--border);
+            background: var(--background);
+            color: var(--text);
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        .theme-button:hover, .menu-button:hover { opacity: 0.85; }
+        .menu-button { display: none; }
+        .page-content { padding: 30px; max-width: 1500px; margin: auto; }
+
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 22px;
+            color: var(--text);
+        }
+
+        .page-title { font-size: 27px; margin-bottom: 10px; color: var(--text); }
+        .page-description { color: var(--muted); margin-bottom: 25px; line-height: 1.6; }
+
+        .primary-button {
+            background: var(--primary);
+            color: #FFFFFF;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        [data-theme="dark"] .primary-button { color: #252A34; }
+        .primary-button:hover { opacity: 0.88; }
+
+        /* =================================
+           DARK MODE FORM & TABLE CONTRAST
+        ================================= */
+        [data-theme="dark"] input,
+        [data-theme="dark"] select,
+        [data-theme="dark"] textarea {
+            background: #303846;
+            color: #FFFFFF;
+            border-color: #718096;
+        }
+
+        [data-theme="dark"] input::placeholder,
+        [data-theme="dark"] textarea::placeholder { color: #C5CBD4; }
+        [data-theme="dark"] option { background: #303846; color: #FFFFFF; }
+        [data-theme="dark"] table { color: #F5F5F5; }
+        [data-theme="dark"] th { background: #303846; color: #FFFFFF; }
+        [data-theme="dark"] td { color: #E8EAF0; }
+
+        /* =================================
+           MOBILE RESPONSIVE
+        ================================= */
+        @media (max-width: 768px) {
+            .sidebar {
+                position: fixed;
+                left: -270px;
+                top: 0;
+                bottom: 0;
+                z-index: 1000;
+                width: 255px;
+                overflow-y: auto;
+            }
+            .sidebar.open { left: 0; }
+            .main-area { width: 100%; }
+            .topbar { min-height: 65px; padding: 0 15px; }
+            .topbar h2 { font-size: 15px; }
+            .menu-button { display: block; }
+            .page-content { padding: 18px 14px; }
+            .page-title { font-size: 22px; }
+            .theme-button { padding: 9px; font-size: 12px; }
+        }
+
+        @media (max-width: 400px) {
+            .topbar { padding: 0 8px; }
+            .topbar-actions { gap: 5px; }
+            .topbar h2 { font-size: 13px; }
+        }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <aside class="sidebar" id="sidebar">
+        <div class="logo">
+            CLASSROOM VOICE ANALYTICS
+            <span>Smart Speech Analytics</span>
+        </div>
+        <div class="nav-heading">MAIN MENU</div>
+        <nav class="nav-links">
+            <a href="{{ url_for('dashboard') }}" class="{% if request.endpoint == 'dashboard' %}active{% endif %}">
+                <span class="nav-icon">⌂</span> Dashboard
+            </a>
+            <a href="{{ url_for('live_monitoring') }}" class="{% if request.endpoint == 'live_monitoring' %}active{% endif %}">
+                <span class="nav-icon">🎙</span> Live Monitoring
+            </a>
+            <a href="{{ url_for('upload_audio') }}" class="{% if request.endpoint == 'upload_audio' %}active{% endif %}">
+                <span class="nav-icon">♫</span> Upload Audio
+            </a>
+            <a href="{{ url_for('transcript') }}" class="{% if request.endpoint == 'transcript' %}active{% endif %}">
+                <span class="nav-icon">▤</span> Transcript
+            </a>
+            <a href="{{ url_for('analytics') }}" class="{% if request.endpoint == 'analytics' %}active{% endif %}">
+                <span class="nav-icon">▥</span> Analytics
+            </a>
+            <a href="{{ url_for('history') }}" class="{% if request.endpoint == 'history' %}active{% endif %}">
+                <span class="nav-icon">◷</span> History
+            </a>
+        </nav>
+        <div class="sidebar-bottom">
+            <div class="nav-heading">PREFERENCES</div>
+            <nav class="nav-links">
+                <a href="{{ url_for('settings') }}" class="{% if request.endpoint == 'settings' %}active{% endif %}">
+                    <span class="nav-icon">⚙</span> Settings
+                </a>
+            </nav>
+        </div>
+    </aside>
+
+    <main class="main-area">
+        <header class="topbar">
+            <div style="display:flex; align-items:center; gap:12px;">
+                <button class="menu-button" onclick="toggleSidebar()">☰</button>
+                <h2>{% block header %}Dashboard{% endblock %}</h2>
+            </div>
+            <div class="topbar-actions">
+                <button class="theme-button" id="themeToggle" onclick="toggleTheme()">☾ Dark Mode</button>
+            </div>
+        </header>
+
+        <section class="page-content">
+            {% block content %}{% endblock %}
+        </section>
+    </main>
+</div>
+
+<script>
+    function applyTheme(theme) {
+        document.documentElement.setAttribute("data-theme", theme);
+        localStorage.setItem("classroomTheme", theme);
+        const button = document.getElementById("themeToggle");
+        if (button) {
+            button.innerHTML = theme === "dark" ? "☀ Light Mode" : "☾ Dark Mode";
+        }
+    }
+
+    function toggleTheme() {
+        const current = document.documentElement.getAttribute("data-theme");
+        applyTheme(current === "dark" ? "light" : "dark");
+    }
+
+    applyTheme(localStorage.getItem("classroomTheme") || "light");
+
+    function toggleSidebar() {
+        document.getElementById("sidebar").classList.toggle("open");
+    }
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

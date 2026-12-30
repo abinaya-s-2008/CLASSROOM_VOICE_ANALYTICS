@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+
+{% block title %}History | Classroom Voice Analytics{% endblock %}
+{% block header %}Session History{% endblock %}
+
+{% block content %}
+<style>
+.filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+.filter-btn {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: bold;
+}
+.filter-btn.active {
+    background: var(--primary);
+    color: #FFFFFF;
+    border-color: var(--primary);
+}
+[data-theme="dark"] .filter-btn.active {
+    color: #252A34;
+}
+.danger-btn {
+    background: #b91c1c;
+    color: #FFFFFF;
+    border: none;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: bold;
+}
+.history-card {
+    margin-bottom: 16px;
+}
+.history-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.history-meta {
+    color: var(--muted);
+    font-size: 13px;
+    margin-top: 8px;
+}
+.history-text {
+    margin-top: 12px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    font-size: 14px;
+}
+.disclaimer-note {
+    color: var(--muted);
+    font-size: 13px;
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-left: 3px solid var(--primary);
+    background: var(--background);
+    border-radius: 6px;
+}
+.history-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+}
+</style>
+
+<h1 class="page-title">Session History</h1>
+<p class="page-description">
+    Review previous classroom monitoring and audio analysis sessions.
+</p>
+
+<div class="filter-bar">
+    <button class="filter-btn active" data-period="day" onclick="loadHistory('day', this)">Day History</button>
+    <button class="filter-btn" data-period="week" onclick="loadHistory('week', this)">Week History</button>
+    <button class="filter-btn" data-period="all" onclick="loadHistory('all', this)">All Sessions</button>
+    <button class="danger-btn" onclick="clearCurrentPeriod()">Clear Shown</button>
+</div>
+
+<div id="historyContainer">
+    <div class="card" style="color:var(--muted);">Loading sessions...</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const SESSIONS_CACHE = {};
+let activePeriod = "day";
+
+function escapeHtml(text) {
+    return String(text || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+}
+
+function getTranscriptPreview(session) {
+    if (session.spoken_text) return session.spoken_text;
+    const lines = session.transcript || [];
+    if (!lines.length) return "No transcript available.";
+    return lines.map(l => `${l.speaker || "Speaker"}: ${l.text || ""}`).join("\n");
+}
+
+function openSessionInDashboard(sessionId) {
+    const session = SESSIONS_CACHE[sessionId];
+    if (!session) return;
+    sessionStorage.setItem("selectedSession", JSON.stringify(session));
+    window.location.href = "{{ url_for('dashboard') }}";
+}
+
+async function deleteSession(sessionId) {
+    if (!confirm(`Delete session #${sessionId}?`)) return;
+    try {
+        const res = await fetch(`/api/sessions/${sessionId}`, { method: "DELETE" });
+        const data = await res.json();
+        if (data.success) {
+            delete SESSIONS_CACHE[sessionId];
+            const activeBtn = document.querySelector(`.filter-btn[data-period="${activePeriod}"]`);
+            loadHistory(activePeriod, activeBtn);
+        }
+    } catch (e) {
+        alert("Could not delete session.");
+    }
+}
+
+async function clearCurrentPeriod() {
+    if (!confirm(`Delete all sessions in "${activePeriod}" view?`)) return;
+    try {
+        const res = await fetch(`/api/sessions?period=${encodeURIComponent(activePeriod)}`, { method: "DELETE" });
+        const data = await res.json();
+        if (data.success) {
+            const activeBtn = document.querySelector(`.filter-btn[data-period="${activePeriod}"]`);
+            loadHistory(activePeriod, activeBtn);
+        }
+    } catch (e) {
+        alert("Could not clear sessions.");
+    }
+}
+
+async function loadHistory(period, btn) {
+    activePeriod = period;
+    document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+    if (btn) btn.classList.add("active");
+
+    const container = document.getElementById("historyContainer");
+    container.innerHTML = `<div class="card" style="color:var(--muted);">Loading...</div>`;
+
+    try {
+        const res = await fetch(`/api/sessions?period=${encodeURIComponent(period)}`);
+        const data = await res.json();
+        const sessions = data.sessions || [];
+
+        if (!sessions.length) {
+            container.innerHTML = `
+                <div class="card">
+                    <h3>${period === "day" ? "Day History" : period === "week" ? "Week History" : "All Sessions"}</h3>
+                    <p style="color:var(--muted);margin-top:10px;">
+                        No sessions found for this period.
+                    </p>
+                </div>
+            `;
+            return;
+        }
+
+        container.innerHTML = sessions.map((s, idx) => {
+            SESSIONS_CACHE[s.id] = s;
+            const serialNo = sessions.length - idx;
+            const source = (s.source || "session").toUpperCase();
+            const showDisclaimer = s.mode === "Tanglish" && s.disclaimer;
+            const noteHtml = showDisclaimer
+                ? `<div class="disclaimer-note">${escapeHtml(s.disclaimer)}</div>`
+                : "";
+
+            return `
+                <div class="card history-card">
+                    <div class="history-top">
+                        <strong>#${serialNo} · ${escapeHtml(source)} · ${s.total_words ?? 0} words</strong>
+                        <span style="color:var(--muted);font-size:13px;">${escapeHtml(s.created_at || "")}</span>
+                    </div>
+                    <div class="history-meta">
+                        Speakers: ${s.total_speakers ?? 0} · Tamil: ${s.tamil_words ?? 0} · English: ${s.english_words ?? 0} · Mode: ${escapeHtml(s.mode || "Tanglish")}
+                    </div>
+                    <div class="history-text">${escapeHtml(getTranscriptPreview(s))}</div>
+                    ${noteHtml}
+                    <div class="history-actions">
+                        <button class="primary-button" onclick="openSessionInDashboard(${s.id})">
+                            Go to Dashboard
+                        </button>
+                        <button class="danger-btn" onclick="deleteSession(${s.id})">
+                            Delete
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join("");
+    } catch (e) {
+        container.innerHTML = `<div class="card" style="color:var(--muted);">Could not load session history.</div>`;
+    }
+}
+
+loadHistory("day", document.querySelector('.filter-btn[data-period="day"]'));
+</script>
+{% endblock %}

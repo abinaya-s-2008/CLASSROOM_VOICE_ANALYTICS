@@ -1,0 +1,512 @@
+
+{% extends "base.html" %}
+{% block title %}Live Monitoring | Classroom Voice Analytics{% endblock %}
+{% block header %}Live Monitoring{% endblock %}
+
+{% block content %}
+<style>
+.monitor-card { max-width: 820px; margin-bottom: 18px; }
+.controls { display:flex; gap:10px; flex-wrap:wrap; margin:16px 0; }
+.secondary-button {
+    background:var(--background); color:var(--text);
+    border:1px solid var(--border); padding:12px 18px;
+    border-radius:8px; font-weight:bold;
+}
+.primary-button:disabled,.secondary-button:disabled {
+    opacity:.55; cursor:not-allowed;
+}
+.transcript-box {
+    min-height:170px; padding:16px; border-radius:10px;
+    border:1px solid var(--border); background:var(--background);
+    white-space:pre-wrap; line-height:1.8;
+}
+.word-pills {
+    display:flex; flex-wrap:wrap; gap:8px; margin-top:14px;
+}
+.word-pill {
+    display:inline-flex; align-items:center; gap:6px;
+    padding:5px 10px; border-radius:999px; font-size:13px;
+    border:1px solid var(--border); background:var(--surface);
+}
+.word-tag {
+    font-size:10px; font-weight:700; padding:2px 6px;
+    border-radius:999px; text-transform:uppercase;
+}
+.tag-ta { background:rgba(245,158,11,.18); color:#b45309; }
+.tag-en { background:rgba(59,130,246,.18); color:#1d4ed8; }
+.disclaimer-note {
+    color:var(--muted); font-size:13px; margin-top:12px;
+    padding:10px 12px; border-left:3px solid var(--primary);
+    background:var(--background); border-radius:6px;
+}
+.hidden { display:none; }
+</style>
+
+<h1 class="page-title" id="pageHeading">Live Monitoring</h1>
+<p class="page-description" id="activeModeText"></p>
+
+<div class="card monitor-card">
+    <div class="controls">
+        <button class="primary-button" id="startBtn" onclick="startLive()">Start</button>
+        <button class="secondary-button" id="stopBtn" onclick="stopLive()" disabled>Stop</button>
+        <button class="secondary-button" id="resetBtn" onclick="resetLive()">Reset</button>
+        <a id="goDashBtn" href="{{ url_for('dashboard') }}" class="primary-button hidden"></a>
+    </div>
+    <p id="status" style="color:var(--muted);"></p>
+</div>
+
+<div class="card monitor-card">
+    <h3 id="transcriptHeading">Transcript</h3>
+    <div id="transcriptBox" class="transcript-box" style="margin-top:12px;"></div>
+    <div id="wordBreakdownBox" class="word-pills hidden"></div>
+    <p id="wordStats" style="color:var(--muted);margin-top:12px;"></p>
+    <p id="tanglishNote" class="disclaimer-note hidden"></p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const rawMode = localStorage.getItem("classroomLang") || "Tanglish";
+const mode = ["Tamil", "English", "Tanglish"].includes(rawMode)
+    ? rawMode : "Tanglish";
+
+const DEFAULT_NOTE =
+    "Note: Tamil and English word classification in Tanglish mode is approximate.";
+
+const MODE_UI = {
+    Tamil: {
+        heading:"நேரலை கண்காணிப்பு",
+        info:"மொழி பயன்முறை: தமிழ்",
+        start:"தொடங்கு", stop:"நிறுத்து", reset:"மீட்டமை",
+        dash:"டாஷ்போர்டுக்குச் செல்லவும் →",
+        transcript:"பேச்சு உரை",
+        placeholder:"நீங்கள் பேசும் வார்த்தைகள் இங்கே வரும்.",
+        ready:"நிலை: தயார்",
+        recording:"நிலை: நேரலை பதிவு மற்றும் பகுப்பாய்வு நடக்கிறது...",
+        processing:"நிலை: பேச்சு பகுப்பாய்வு செய்யப்படுகிறது...",
+        saving:"நிலை: அமர்வு சேமிக்கப்படுகிறது...",
+        saved:"நிலை: நிறுத்தப்பட்டு சேமிக்கப்பட்டது.",
+        resetStatus:"நிலை: மீட்டமைக்கப்பட்டது",
+        words:"சொற்கள் (தமிழ்)"
+    },
+    English: {
+        heading:"Live Monitoring",
+        info:"Language mode: English",
+        start:"Start", stop:"Stop", reset:"Reset",
+        dash:"Go to Dashboard →",
+        transcript:"Transcript",
+        placeholder:"Your spoken words will appear here.",
+        ready:"Status: Ready",
+        recording:"Status: Recording and analyzing speech...",
+        processing:"Status: Processing speech...",
+        saving:"Status: Saving session...",
+        saved:"Status: Stopped and saved.",
+        resetStatus:"Status: Reset",
+        words:"Words (English)"
+    },
+    Tanglish: {
+        heading:"Live Monitoring",
+        info:"Active Language Mode: Tanglish",
+        start:"Start", stop:"Stop", reset:"Reset",
+        dash:"Dashboard page ku ponga →",
+        transcript:"Transcript",
+        placeholder:"Pesuna words inga transcript-a varum.",
+        ready:"Status: Ready",
+        recording:"Status: Recording and analyzing speech...",
+        processing:"Status: Processing speech...",
+        saving:"Status: Saving session...",
+        saved:"Status: Stopped and saved.",
+        resetStatus:"Status: Reset",
+        words:"Words (Tanglish)"
+    }
+};
+
+const ui = MODE_UI[mode];
+
+const $ = id => document.getElementById(id);
+
+$("pageHeading").textContent = ui.heading;
+$("activeModeText").textContent = ui.info;
+$("startBtn").textContent = ui.start;
+$("stopBtn").textContent = ui.stop;
+$("resetBtn").textContent = ui.reset;
+$("goDashBtn").textContent = ui.dash;
+$("transcriptHeading").textContent = ui.transcript;
+$("transcriptBox").textContent = ui.placeholder;
+$("status").textContent = ui.ready;
+$("wordStats").textContent = `${ui.words}: 0`;
+
+let stream = null;
+let mediaRecorder = null;
+let isRunning = false;
+let chunkTimer = null;
+
+let transcriptParts = [];
+let transcriptLines = [];
+let allBreakdown = [];
+
+let totalWords = 0;
+let tamilWords = 0;
+let englishWords = 0;
+
+let pendingUploads = Promise.resolve();
+let generation = 0;
+
+function escapeHtml(value) {
+    return String(value || "")
+        .replace(/&/g,"&amp;")
+        .replace(/</g,"&lt;")
+        .replace(/>/g,"&gt;")
+        .replace(/"/g,"&quot;");
+}
+
+function renderBreakdown(items) {
+    const box = $("wordBreakdownBox");
+
+    if (mode !== "Tanglish" || !items.length) {
+        box.innerHTML = "";
+        box.classList.add("hidden");
+        return;
+    }
+
+    box.innerHTML = items.map(item => {
+        const lang = item.lang === "en" ? "en" : "ta";
+        return `
+            <span class="word-pill">
+                <span>${escapeHtml(item.word)}</span>
+                <span class="word-tag ${lang === "en" ? "tag-en" : "tag-ta"}">
+                    ${lang.toUpperCase()}
+                </span>
+            </span>
+        `;
+    }).join("");
+
+    box.classList.remove("hidden");
+}
+
+function updateDisplay() {
+    const transcript = transcriptParts.join(" ").trim();
+
+    $("transcriptBox").textContent = transcript || ui.placeholder;
+
+    $("wordStats").textContent =
+        `${ui.words}: ${totalWords}` +
+        (mode === "Tanglish"
+            ? ` (TA: ${tamilWords}, EN: ${englishWords})`
+            : "");
+
+    renderBreakdown(allBreakdown);
+}
+
+function resetData() {
+    transcriptParts = [];
+    transcriptLines = [];
+    allBreakdown = [];
+
+    totalWords = 0;
+    tamilWords = 0;
+    englishWords = 0;
+
+    pendingUploads = Promise.resolve();
+    updateDisplay();
+}
+
+function getMimeType() {
+    const types = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4"
+    ];
+
+    for (const type of types) {
+        if (MediaRecorder.isTypeSupported(type)) return type;
+    }
+
+    return "";
+}
+
+function startChunkRecorder() {
+    if (!isRunning || !stream) return;
+
+    const mimeType = getMimeType();
+
+    const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+
+    let chunks = [];
+
+    recorder.ondataavailable = event => {
+        if (event.data && event.data.size > 0) {
+            chunks.push(event.data);
+        }
+    };
+
+    recorder.onstop = () => {
+        const blob = new Blob(chunks, {
+            type: recorder.mimeType || "audio/webm"
+        });
+
+        if (blob.size > 0) {
+            queueChunkUpload(blob);
+        }
+    };
+
+    mediaRecorder = recorder;
+    recorder.start();
+
+    // A separate recorder is created for every segment.
+    chunkTimer = setTimeout(() => {
+        if (!isRunning) return;
+
+        if (recorder.state !== "inactive") {
+            recorder.stop();
+        }
+
+        startChunkRecorder();
+    }, 7000);
+}
+
+function queueChunkUpload(blob) {
+    const currentGeneration = generation;
+
+    pendingUploads = pendingUploads.then(async () => {
+        if (currentGeneration !== generation) return;
+
+        await processAudioChunk(blob, currentGeneration);
+    }).catch(error => {
+        console.error("Audio chunk error:", error);
+    });
+}
+
+async function processAudioChunk(blob, currentGeneration) {
+    if (currentGeneration !== generation) return;
+
+    $("status").textContent = ui.processing;
+
+    const extension = blob.type.includes("mp4") ? "m4a" : "webm";
+
+    const file = new File(
+        [blob],
+        `live_chunk.${extension}`,
+        { type: blob.type }
+    );
+
+    const formData = new FormData();
+    formData.append("audio", file);
+    formData.append("mode", mode);
+
+    try {
+        const response = await fetch("/api/live-preview", {
+            method: "POST",
+            body: formData
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.message || "Audio analysis failed.");
+        }
+
+        if (currentGeneration !== generation) return;
+
+        const analysis = data.analysis || {};
+        const spokenText = (analysis.spoken_text || "").trim();
+
+        if (spokenText) {
+            transcriptParts.push(spokenText);
+
+            if (Array.isArray(analysis.transcript)) {
+                transcriptLines.push(...analysis.transcript);
+            }
+
+            totalWords += Number(analysis.total_words || 0);
+            tamilWords += Number(analysis.tamil_words || 0);
+            englishWords += Number(analysis.english_words || 0);
+
+            if (Array.isArray(analysis.word_breakdown)) {
+                allBreakdown.push(...analysis.word_breakdown);
+            }
+
+            updateDisplay();
+        }
+
+        if (isRunning) {
+            $("status").textContent = ui.recording;
+        }
+
+    } catch (error) {
+        console.error(error);
+
+        if (currentGeneration === generation) {
+            $("status").textContent =
+                "Audio processing error: " + error.message;
+        }
+    }
+}
+
+async function startLive() {
+    if (isRunning) return;
+
+    if (!navigator.mediaDevices?.getUserMedia ||
+        !window.MediaRecorder) {
+        $("status").textContent =
+            "Your browser does not support audio recording.";
+        return;
+    }
+
+    try {
+        generation++;
+        resetData();
+
+        $("goDashBtn").classList.add("hidden");
+
+        $("status").textContent = "Requesting microphone permission...";
+
+        stream = await navigator.mediaDevices.getUserMedia({
+            audio: true
+        });
+
+        isRunning = true;
+
+        $("startBtn").disabled = true;
+        $("stopBtn").disabled = false;
+
+        startChunkRecorder();
+
+        $("status").textContent = ui.recording;
+
+    } catch (error) {
+        isRunning = false;
+
+        $("startBtn").disabled = false;
+        $("stopBtn").disabled = true;
+
+        $("status").textContent =
+            "Microphone error: " + error.message;
+    }
+}
+
+function stopRecorderAndWait(recorder) {
+    if (!recorder || recorder.state === "inactive") {
+        return Promise.resolve();
+    }
+
+    return new Promise(resolve => {
+        recorder.addEventListener("stop", resolve, { once:true });
+
+        try {
+            recorder.stop();
+        } catch (error) {
+            resolve();
+        }
+    });
+}
+
+async function stopLive() {
+    if (!isRunning) return;
+
+    isRunning = false;
+
+    clearTimeout(chunkTimer);
+
+    $("startBtn").disabled = false;
+    $("stopBtn").disabled = true;
+    $("status").textContent = ui.saving;
+
+    const lastRecorder = mediaRecorder;
+    mediaRecorder = null;
+
+    await stopRecorderAndWait(lastRecorder);
+
+    if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+    }
+
+    await pendingUploads;
+
+    const finalText = transcriptParts.join(" ").trim();
+
+    try {
+        const response = await fetch("/api/live-session", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                mode: mode,
+                spoken_text: finalText,
+                word_breakdown: allBreakdown
+            })
+        });
+
+        const data = await response.json();
+
+        if (data.success && data.session) {
+            const session = data.session;
+
+            sessionStorage.setItem(
+                "selectedSession",
+                JSON.stringify(session)
+            );
+
+            $("transcriptBox").textContent =
+                session.spoken_text || ui.placeholder;
+
+            $("wordStats").textContent =
+                `${ui.words}: ${session.total_words || 0}`;
+
+            if (session.disclaimer) {
+                $("tanglishNote").textContent = session.disclaimer;
+                $("tanglishNote").classList.remove("hidden");
+            } else {
+                $("tanglishNote").classList.add("hidden");
+            }
+
+            totalWords = session.total_words || 0;
+            tamilWords = session.tamil_words || 0;
+            englishWords = session.english_words || 0;
+        }
+
+    } catch (error) {
+        console.error("Session save error:", error);
+        $("status").textContent = "Could not save the session.";
+        return;
+    }
+
+    $("status").textContent = ui.saved;
+    $("goDashBtn").classList.remove("hidden");
+}
+
+async function resetLive() {
+    generation++;
+    isRunning = false;
+
+    clearTimeout(chunkTimer);
+
+    if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        try {
+            mediaRecorder.stop();
+        } catch (error) {}
+    }
+
+    mediaRecorder = null;
+
+    if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+    }
+
+    resetData();
+
+    $("startBtn").disabled = false;
+    $("stopBtn").disabled = true;
+
+    $("goDashBtn").classList.add("hidden");
+    $("tanglishNote").classList.add("hidden");
+
+    $("status").textContent = ui.resetStatus;
+}
+</script>
+{% endblock %}

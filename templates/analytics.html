@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+
+{% block title %}Analytics | Classroom Voice Analytics{% endblock %}
+{% block header %}Speech Analytics{% endblock %}
+
+{% block content %}
+<style>
+    .analytics-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 18px;
+        margin-bottom: 22px;
+    }
+    .bar-track {
+        background: var(--background);
+        height: 10px;
+        border-radius: 999px;
+        overflow: hidden;
+        margin-top: 8px;
+    }
+    .bar-fill {
+        background: var(--primary);
+        height: 100%;
+    }
+    .metric-big {
+        font-size: 28px;
+        font-weight: bold;
+        margin-top: 8px;
+    }
+    .speaker-item { margin-bottom: 14px; }
+    .speaker-head { display: flex; justify-content: space-between; font-size: 14px; }
+</style>
+
+<h1 class="page-title">Speech Analytics</h1>
+<p class="page-description">
+    Analyse classroom participation and language usage from your latest saved session.
+</p>
+
+<div class="analytics-grid">
+    <div class="card">
+        <h3>Speaker Participation</h3>
+        <div id="speakerBreakdown" style="margin-top:14px;color:var(--muted);">
+            No session analyzed yet.
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Language Distribution</h3>
+        <div id="langBreakdown" style="margin-top:14px;color:var(--muted);">
+            Tamil and English counts will appear after analysis.
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Speaking Time</h3>
+        <div class="metric-big" id="sessionCount">0</div>
+        <p style="color:var(--muted);margin-top:8px;font-size:13px;">
+            Total saved sessions (exact audio duration tracking is not enabled yet).
+        </p>
+    </div>
+
+    <div class="card">
+        <h3>Word Analysis</h3>
+        <div class="metric-big" id="totalWordsMetric">0</div>
+        <div id="topWordsList" style="color:var(--muted);margin-top:10px;font-size:13px;">
+            Top words will appear after transcription.
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function computeTopWords(session) {
+        const text = session.spoken_text ||
+            (session.transcript || []).map(t => t.text || "").join(" ");
+        const tokens = text
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}\s]/gu, " ")
+            .split(/\s+/)
+            .filter(w => w.length > 2);
+
+        const counts = {};
+        for (const w of tokens) counts[w] = (counts[w] || 0) + 1;
+        return Object.entries(counts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 6);
+    }
+
+    async function loadAnalytics() {
+        try {
+            const [lastRes, sessRes] = await Promise.all([
+                fetch("/api/last-session"),
+                fetch("/api/sessions?period=all"),
+            ]);
+            const last = await lastRes.json();
+            const sessData = await sessRes.json();
+
+            const sessions = sessData.sessions || [];
+            document.getElementById("sessionCount").textContent = sessions.length;
+
+            if (!last || last.total_words === undefined) return;
+
+            document.getElementById("totalWordsMetric").textContent = last.total_words;
+
+            const speakers = last.speakers || [];
+            const maxSpk = Math.max(1, ...speakers.map(s => s.words || 0));
+            document.getElementById("speakerBreakdown").innerHTML = speakers.length
+                ? speakers.map(s => `
+                    <div class="speaker-item">
+                        <div class="speaker-head"><span>${s.name}</span><span>${s.words} words</span></div>
+                        <div class="bar-track"><div class="bar-fill" style="width:${((s.words || 0) / maxSpk) * 100}%"></div></div>
+                    </div>
+                `).join("")
+                : "No speaker breakdown available.";
+
+            const tamil = last.tamil_words || 0;
+            const english = last.english_words || 0;
+            const totalLang = Math.max(1, tamil + english);
+            document.getElementById("langBreakdown").innerHTML = `
+                <div class="speaker-item">
+                    <div class="speaker-head"><span>Tamil</span><span>${tamil} words</span></div>
+                    <div class="bar-track"><div class="bar-fill" style="width:${(tamil / totalLang) * 100}%"></div></div>
+                </div>
+                <div class="speaker-item">
+                    <div class="speaker-head"><span>English</span><span>${english} words</span></div>
+                    <div class="bar-track"><div class="bar-fill" style="width:${(english / totalLang) * 100}%"></div></div>
+                </div>
+            `;
+
+            const top = computeTopWords(last);
+            document.getElementById("topWordsList").innerHTML = top.length
+                ? "Top words: " + top.map(([w, c]) => `${w} (${c})`).join(", ")
+                : "Not enough text for word frequency.";
+        } catch (e) {
+            // Keep default placeholders on network error
+        }
+    }
+
+    loadAnalytics();
+</script>
+{% endblock %}

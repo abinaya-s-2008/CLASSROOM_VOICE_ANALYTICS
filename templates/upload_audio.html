@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Upload Audio | Classroom Voice Analytics{% endblock %}
+{% block header %}Upload Audio{% endblock %}
+
+{% block content %}
+<style>
+.upload-card { max-width: 820px; margin-bottom: 18px; }
+.dropzone {
+    border: 2px dashed var(--border); background: var(--background);
+    border-radius: 12px; padding: 28px 16px; text-align: center; margin: 16px 0;
+}
+.transcript-box {
+    min-height: 150px; padding: 16px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--background);
+    white-space: pre-wrap; line-height: 1.8; margin-top: 10px;
+}
+.disclaimer-note {
+    color: var(--muted);
+    font-size: 13px;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-left: 3px solid var(--primary);
+    background: var(--background);
+    border-radius: 6px;
+}
+.hidden { display: none; }
+</style>
+
+<h1 class="page-title">Upload Audio</h1>
+<p class="page-description" id="uploadModeText">Mode: Tanglish</p>
+
+<div class="card upload-card">
+    <form id="uploadForm" enctype="multipart/form-data">
+        <div class="dropzone">
+            <input type="file" id="audioFiles" name="audio_files" accept=".wav,.mp3,.m4a,.ogg,.flac,.webm" multiple required>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="submit" class="primary-button" id="uploadBtn">Upload &amp; Analyze</button>
+            <a id="goDashBtn" href="{{ url_for('dashboard') }}" class="primary-button hidden">
+                Dashboard page ku ponga →
+            </a>
+        </div>
+    </form>
+    <p id="uploadStatus" style="color:var(--muted);margin-top:12px;"></p>
+</div>
+
+<div class="card upload-card hidden" id="outputCard">
+    <h3>Transcript &amp; Word Count</h3>
+    <p id="wordCountSummary" style="color:var(--muted);margin-top:6px;"></p>
+    <div id="uploadTranscript" class="transcript-box"></div>
+    <p id="tanglishNote" class="disclaimer-note hidden"></p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const mode = localStorage.getItem("classroomLang") || "Tanglish";
+document.getElementById("uploadModeText").textContent = `Active Language Mode: ${mode} (Settings-la mathalam)`;
+
+document.getElementById("uploadForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const files = document.getElementById("audioFiles").files;
+    if (!files.length) return;
+
+    const btn = document.getElementById("uploadBtn");
+    const status = document.getElementById("uploadStatus");
+    const goDash = document.getElementById("goDashBtn");
+    btn.disabled = true;
+    goDash.classList.add("hidden");
+    status.textContent = "Analyzing audio...";
+
+    const fd = new FormData();
+    Array.from(files).forEach(f => fd.append("audio_files", f));
+    fd.append("mode", mode);
+    fd.append("source", "upload");
+
+    try {
+        const res = await fetch("{{ url_for('upload_audio') }}", { method: "POST", body: fd });
+        const data = await res.json();
+        status.textContent = data.message || "Done.";
+
+        if (data.success && data.session) {
+            const s = data.session;
+            sessionStorage.setItem("selectedSession", JSON.stringify(s));
+            document.getElementById("wordCountSummary").textContent =
+                `Total Words: ${s.total_words} · Tamil: ${s.tamil_words} · English: ${s.english_words} · Speakers: ${s.total_speakers}`;
+            document.getElementById("uploadTranscript").textContent = s.spoken_text || "No transcript.";
+
+            const noteEl = document.getElementById("tanglishNote");
+            if (s.mode === "Tanglish" && s.disclaimer) {
+                noteEl.textContent = s.disclaimer;
+                noteEl.classList.remove("hidden");
+            } else {
+                noteEl.textContent = "";
+                noteEl.classList.add("hidden");
+            }
+
+            document.getElementById("outputCard").classList.remove("hidden");
+            goDash.classList.remove("hidden");
+        }
+    } catch (err) {
+        status.textContent = "Upload failed.";
+    } finally {
+        btn.disabled = false;
+    }
+});
+</script>
+{% endblock %}

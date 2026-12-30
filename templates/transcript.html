@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block title %}Transcript | Classroom Voice Analytics{% endblock %}
+{% block header %}Transcript{% endblock %}
+
+{% block content %}
+<style>
+.transcript-line {
+    background: var(--background);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-top: 12px;
+    line-height: 1.7;
+}
+.transcript-meta {
+    color: var(--muted);
+    font-size: 13px;
+    margin: 8px 0 16px;
+}
+.transcript-actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 20px;
+}
+</style>
+
+<h1 class="page-title">Speech Transcript</h1>
+<p class="page-description">View the recognized classroom speech transcript from your latest session.</p>
+
+<div class="card">
+    <h3>Session Transcript</h3>
+    <p class="transcript-meta" id="transcriptMeta">Loading latest transcript...</p>
+
+    <div id="transcriptContent">
+        <p style="color:var(--muted);margin:15px 0;">
+            No transcript available yet. Start live monitoring or upload an audio file.
+        </p>
+    </div>
+
+    <div class="transcript-actions">
+        <a href="{{ url_for('dashboard') }}" class="primary-button">Go to Dashboard</a>
+        <a href="{{ url_for('live_monitoring') }}" class="primary-button">Start Live Monitoring</a>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadTranscript() {
+    const meta = document.getElementById("transcriptMeta");
+    const content = document.getElementById("transcriptContent");
+
+    try {
+        const res = await fetch("/api/last-session");
+        const data = await res.json();
+
+        if (!data || data.total_words === undefined) {
+            meta.textContent = "No saved sessions yet.";
+            return;
+        }
+
+        meta.textContent =
+            `${(data.source || "session").toUpperCase()} · Mode: ${data.mode || "Tanglish"} · Words: ${data.total_words} · ${data.created_at || ""}`;
+
+        const lines = data.transcript || [];
+        if (lines.length) {
+            content.innerHTML = lines.map(l => `
+                <div class="transcript-line">
+                    <strong>${l.speaker || "Speaker"}:</strong> ${l.text || ""}
+                </div>
+            `).join("");
+        } else if (data.spoken_text) {
+            content.innerHTML = `<div class="transcript-line">${data.spoken_text}</div>`;
+        } else {
+            content.innerHTML = `<p style="color:var(--muted);margin:15px 0;">No transcript text found in the latest session.</p>`;
+        }
+    } catch (e) {
+        meta.textContent = "Could not load transcript.";
+    }
+}
+
+loadTranscript();
+</script>
+{% endblock %}

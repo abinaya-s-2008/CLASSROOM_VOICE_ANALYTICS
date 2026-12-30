@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Settings | Classroom Voice Analytics{% endblock %}
+{% block header %}Settings{% endblock %}
+
+{% block content %}
+<style>
+.settings-card { max-width: 680px; margin-bottom: 18px; }
+.row-btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.secondary-button {
+    background: var(--background); color: var(--text);
+    border: 1px solid var(--border); padding: 11px 18px;
+    border-radius: 8px; font-weight: bold;
+}
+.mode-note { color: var(--muted); font-size: 13px; margin-top: 12px; line-height: 1.6; }
+</style>
+
+<h1 class="page-title">Settings</h1>
+<p class="page-description">Theme and language mode settings affect Live Monitoring, Upload Audio, and Dashboard word counts.</p>
+
+<div class="card settings-card">
+    <h3>Appearance</h3>
+    <div class="row-btns">
+        <button id="lightBtn" class="primary-button" onclick="setTheme('light')">Light Mode</button>
+        <button id="darkBtn" class="secondary-button" onclick="setTheme('dark')">Dark Mode</button>
+    </div>
+</div>
+
+<div class="card settings-card">
+    <h3>Speech Language Mode</h3>
+    <div class="row-btns">
+        <button id="modeTamil" class="secondary-button" onclick="setMode('Tamil')">Tamil</button>
+        <button id="modeEnglish" class="secondary-button" onclick="setMode('English')">English</button>
+        <button id="modeTanglish" class="secondary-button" onclick="setMode('Tanglish')">Tanglish (Tamil + English)</button>
+    </div>
+    <p class="mode-note" id="modeDesc"></p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const MODE_TEXT = {
+    Tamil: "தமிழ் பயன்முறை: தமிழ் சொற்கள் மட்டுமே எண்ணப்படும், உரை தமிழ் எழுத்தில் வரும்.",
+    English: "English mode: Only English words are counted, and the transcript appears in English.",
+    Tanglish: "Tanglish mode: Tamil + English rendu words-um count aagum, mixed transcript varum."
+};
+
+function syncUI() {
+    const theme = document.documentElement.getAttribute("data-theme") || "light";
+    document.getElementById("lightBtn").className = theme === "light" ? "primary-button" : "secondary-button";
+    document.getElementById("darkBtn").className = theme === "dark" ? "primary-button" : "secondary-button";
+
+    const mode = localStorage.getItem("classroomLang") || "Tanglish";
+    for (const m of ["Tamil", "English", "Tanglish"]) {
+        const btn = document.getElementById("mode" + m);
+        btn.className = mode === m ? "primary-button" : "secondary-button";
+    }
+    document.getElementById("modeDesc").textContent = MODE_TEXT[mode] || MODE_TEXT.Tanglish;
+}
+
+function setTheme(theme) { applyTheme(theme); syncUI(); }
+function setMode(mode) { localStorage.setItem("classroomLang", mode); syncUI(); }
+syncUI();
+</script>
+{% endblock %}

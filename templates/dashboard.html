@@ -1,0 +1,289 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard | Classroom Voice Analytics{% endblock %}
+{% block header %}Dashboard{% endblock %}
+
+{% block content %}
+<style>
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+    margin: 22px 0;
+}
+.stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    padding: 22px;
+}
+.stat-card h3 {
+    color: var(--muted);
+    font-size: 14px;
+    margin-bottom: 15px;
+}
+.stat-card strong {
+    color: var(--text);
+    font-size: 29px;
+}
+.stat-card p {
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 8px;
+}
+.dashboard-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    padding: 22px;
+    margin-top: 20px;
+}
+.dashboard-section h3 {
+    margin-bottom: 16px;
+}
+.empty-state {
+    color: var(--muted);
+    padding: 25px 0;
+    text-align: center;
+}
+.speaker-row {
+    margin-bottom: 14px;
+}
+.speaker-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    margin-bottom: 6px;
+}
+.bar-track {
+    background: var(--background);
+    height: 10px;
+    border-radius: 999px;
+    overflow: hidden;
+}
+.bar-fill {
+    background: var(--primary);
+    height: 100%;
+}
+.quick-actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.session-meta {
+    color: var(--muted);
+    font-size: 13px;
+    margin-bottom: 14px;
+}
+.transcript-preview {
+    background: var(--background);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    white-space: pre-wrap;
+    line-height: 1.7;
+    color: var(--text);
+}
+.word-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+.word-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 13px;
+    border: 1px solid var(--border);
+    background: var(--background);
+}
+.word-tag {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 999px;
+    text-transform: uppercase;
+}
+.tag-ta { background: rgba(245, 158, 11, 0.18); color: #b45309; }
+.tag-en { background: rgba(59, 130, 246, 0.18); color: #1d4ed8; }
+.hidden { display: none; }
+@media (max-width: 900px) {
+    .dashboard-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 480px) {
+    .dashboard-grid { grid-template-columns: 1fr; }
+}
+</style>
+
+<h1 class="page-title">Classroom Overview</h1>
+<p class="page-description">
+    View speech statistics and classroom participation details.
+</p>
+<div class="session-meta" id="sessionMeta">No session loaded yet.</div>
+
+<div class="dashboard-grid">
+    <div class="stat-card">
+        <h3>Total Speakers</h3>
+        <strong id="totalSpeakers">—</strong>
+        <p>Available after analysis</p>
+    </div>
+
+    <div class="stat-card">
+        <h3>Total Words</h3>
+        <strong id="totalWords">—</strong>
+        <p>Words detected in the session</p>
+    </div>
+
+    <div class="stat-card">
+        <h3>Tamil Words</h3>
+        <strong id="tamilWords">—</strong>
+        <p>Tamil speech words</p>
+    </div>
+
+    <div class="stat-card">
+        <h3>English Words</h3>
+        <strong id="englishWords">—</strong>
+        <p>English speech words</p>
+    </div>
+</div>
+
+<div class="dashboard-section">
+    <h3>Session Transcript</h3>
+    <div id="dashboardTranscript" class="transcript-preview">
+        No transcript available yet.
+    </div>
+    <div id="dashboardBreakdown" class="word-pills hidden"></div>
+</div>
+
+<div class="dashboard-section">
+    <h3>Individual Speaker Report</h3>
+    <div id="speakerReport">
+        <div class="empty-state">
+            No session has been analysed yet.
+            Start live monitoring or upload an audio file to view speaker statistics.
+        </div>
+    </div>
+</div>
+
+<div class="dashboard-section">
+    <h3>Quick Actions</h3>
+    <div class="quick-actions">
+        <a class="primary-button" href="{{ url_for('live_monitoring') }}">
+            Start Live Monitoring
+        </a>
+        <a class="primary-button" href="{{ url_for('upload_audio') }}">
+            Upload Audio
+        </a>
+        <a class="primary-button" href="{{ url_for('history') }}">
+            View History
+        </a>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function escapeHtml(text) {
+    return String(text || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+}
+
+function renderDashboardBreakdown(data) {
+    const box = document.getElementById("dashboardBreakdown");
+    const breakdown = data?.word_breakdown;
+    if (data?.mode !== "Tanglish" || !Array.isArray(breakdown) || !breakdown.length) {
+        box.innerHTML = "";
+        box.classList.add("hidden");
+        return;
+    }
+
+    box.innerHTML = breakdown.map(item => {
+        const lang = (item.lang || "ta").toLowerCase() === "en" ? "en" : "ta";
+        const cls = lang === "en" ? "tag-en" : "tag-ta";
+        return `
+            <span class="word-pill">
+                <span>${escapeHtml(item.word || "")}</span>
+                <span class="word-tag ${cls}">${lang.toUpperCase()}</span>
+            </span>
+        `;
+    }).join("");
+    box.classList.remove("hidden");
+}
+
+function renderDashboard(data) {
+    if (!data || data.total_words === undefined) return;
+
+    document.getElementById("totalSpeakers").textContent = data.total_speakers ?? 0;
+    document.getElementById("totalWords").textContent = data.total_words ?? 0;
+    document.getElementById("tamilWords").textContent = data.tamil_words ?? 0;
+    document.getElementById("englishWords").textContent = data.english_words ?? 0;
+
+    const src = (data.source || "session").toUpperCase();
+    const mode = data.mode || "Tanglish";
+    const created = data.created_at || "";
+    document.getElementById("sessionMeta").textContent =
+        `Showing ${src} session · Mode: ${mode}${created ? " · " + created : ""}`;
+
+    const textOut =
+        data.spoken_text ||
+        (Array.isArray(data.transcript)
+            ? data.transcript.map(l => `${l.speaker || "Speaker"}: ${l.text || ""}`).join("\n")
+            : "");
+    document.getElementById("dashboardTranscript").textContent =
+        textOut || "No transcript available yet.";
+    renderDashboardBreakdown(data);
+
+    const speakers = data.speakers || [];
+    const container = document.getElementById("speakerReport");
+    if (!speakers.length) {
+        container.innerHTML = `<div class="empty-state">No individual speaker breakdown in this session.</div>`;
+        return;
+    }
+
+    const maxWords = Math.max(1, ...speakers.map(s => Number(s.words) || 0));
+    container.innerHTML = speakers.map(s => {
+        const words = Number(s.words) || 0;
+        const pct = (words / maxWords) * 100;
+        return `
+            <div class="speaker-row">
+                <div class="speaker-meta">
+                    <strong>${s.name || "Speaker"}</strong>
+                    <span>${words} words</span>
+                </div>
+                <div class="bar-track">
+                    <div class="bar-fill" style="width:${pct}%"></div>
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+(async function initDashboard() {
+    const selectedRaw = sessionStorage.getItem("selectedSession");
+    if (selectedRaw) {
+        try {
+            const parsed = JSON.parse(selectedRaw);
+            renderDashboard(parsed);
+            sessionStorage.removeItem("selectedSession");
+            return;
+        } catch (e) {
+            sessionStorage.removeItem("selectedSession");
+        }
+    }
+
+    try {
+        const res = await fetch("/api/last-session");
+        const data = await res.json();
+        renderDashboard(data);
+    } catch (e) {
+        // Keep empty state on network error
+    }
+})();
+</script>
+{% endblock %}
